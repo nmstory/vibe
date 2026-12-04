@@ -110,7 +110,7 @@ All scores are 0–1 and are computed over **generated tracks only**; the seed t
 | `err` | failed API calls ÷ API calls | lower |
 | `dup` | 1 − unique tracks ÷ generated | lower |
 | `artists` | unique primary artists ÷ generated | higher |
-| `seed` | generated tracks that are a seed track | lower |
+| `seed` | generated tracks that are a seed track, matched by URI or by title and primary artist, so another release of a seed (e.g. "- 2004 Remaster", "(feat. …)") counts; remixes and live versions don't | lower |
 | `seed_art` | generated tracks by a seed artist | (a product choice) |
 | `mood_fit` | 1 − mean valence/energy distance to the mood target ÷ √2 | higher |
 | `dur_fit` | shorter ÷ longer of playlist length and journey length, so half or double the journey both score 0.5; journey cases only | higher |
@@ -225,7 +225,7 @@ Same 33 cases, same metrics, 1,151-track candidate pool. Lift is the paired mean
 - **Random scores 0.69, not ~0.6.** The pool isn't random music: it comes from the seeds' neighbourhood plus mood-steered requests, so it already sits near the middle of the valence/energy space. 0.69 is the honest floor for this metric.
 - **"Just play the hits" does no better than random on mood** (its CI touches 0) and has the lowest artist diversity, since the top of the pool repeats some artists (Playboi Carti twice in the top 21). Its `mood_fit` still varies by mood (0.64–0.80) even though its tracks never change. That variation is the target moving, not the playlist.
 - **`mood_fit` favours mid-range targets.** Popular nearly matches the pipeline on nostalgic (0.79 vs 0.82) and focused (0.78 vs 0.80), whose targets sit near the centre, and loses clearly on happy and excited (0.66 vs 0.78; 0.64 vs 0.76). The pipeline's real advantage is on the extreme moods.
-- **Seed duplicates under another URI slip through `seed`.** Popular includes a different release of "Mr. Brightside", which is a seed, and so does one pipeline case. `seed_overlap` matches URIs, so it scores 0 for both.
+- **Seed duplicates under another URI slip through `seed`.** Popular includes a different release of "Mr. Brightside", which is a seed, and so does one pipeline case. `seed_overlap` matched URIs only, so it scored 0 for both. It now also matches on title and primary artist. On a fresh sample, that caught "Mr. Brightside" under another URI in all four angry upbeat-pop/rock cases. The baseline figures above predate the fix.
 
 ### A/A check: the noise floor
 
@@ -253,6 +253,7 @@ A fresh API sample (an empty `--cache-dir`, same code), compared with the baseli
 | `mood_fit` vs human: ρ / κ / bias | 0.17 / 0.04 / −1.82 | 0.30 / 0.07 / −1.81 |
 | `seed_fit` vs human: ρ / κ / bias | 0.14 / 0.03 / −1.91 | 0.18 / 0.06 / −1.74 |
 
+- **Sonnet 5.5 isn't in the table:** its only results file (`claude-sonnet-5-5_medium_v1.json`) is the 5-row cost probe, too few rows to measure agreement.
 - **Neither judge can stand in for the human ratings yet:** agreement is close to chance for both.
 - **A stronger model helped only a little.** Opus knew more tracks and separated the controls better, but kept the same ~1.8-point gap. So the problem is the scale, not the model.
 - **The human ratings have problems too.** 65% of `mood_fit` scores were 5, and the 2 controls averaged 4.0, so quick ratings barely used the bottom of the scale. The judges put most `seed_fit` scores at 2.

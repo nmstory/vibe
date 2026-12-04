@@ -93,5 +93,32 @@ class MeanScoresTest(unittest.TestCase):
         self.assertAlmostEqual(means['fill_rate'], (0.25 + 0) / 2)
 
 
+class SeedMatchTest(unittest.TestCase):
+    SEED = {'uri': 'seed', 'name': 'Mr. Brightside', 'artist': 'The Killers'}
+
+    def overlap(self, *tracks):
+        case = {'seeds': [self.SEED], 'tracks': [self.SEED, *tracks], 'calls': []}
+        return score_case(case, {}, None, None)['seed_overlap']
+
+    def test_other_release_of_a_seed_counts(self):
+        for name in ['Mr. Brightside', 'mr.  brightside', 'Mr. Brightside - 2004 Remaster',
+                     'Mr. Brightside (Remastered)', 'Mr. Brightside [Single Version]',
+                     'Mr. Brightside (feat. Someone)']:
+            with self.subTest(name=name):
+                self.assertEqual(self.overlap({'uri': 'other', 'name': name, 'artist': 'The Killers'}), 1.0)
+
+    def test_different_recordings_and_artists_do_not(self):
+        for name, artist in [('Mr. Brightside - Jacques Lu Cont Remix', 'The Killers'),
+                             ('Mr. Brightside (Live)', 'The Killers'),
+                             ('Mr. Brightside', 'A Cover Band'),
+                             ('Somebody Told Me', 'The Killers')]:
+            with self.subTest(name=name, artist=artist):
+                self.assertEqual(self.overlap({'uri': 'other', 'name': name, 'artist': artist}), 0.0)
+
+    def test_tracks_without_names_match_by_uri_only(self):
+        self.assertEqual(self.overlap({'uri': 'other', 'artist': 'The Killers'}), 0.0)
+        self.assertEqual(self.overlap({'uri': 'seed', 'artist': 'The Killers'}), 1.0)
+
+
 if __name__ == '__main__':
     unittest.main()

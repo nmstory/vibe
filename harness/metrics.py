@@ -8,6 +8,7 @@ whole playlist, seeds included, since every track plays on the journey.
 Each metric records which direction is better, so runs can be compared.
 """
 import math
+import re
 
 # name: (description, better) where better is 'higher', 'lower' or None (no preferred direction)
 METRICS = {
@@ -17,7 +18,7 @@ METRICS = {
     'error_rate':       ("failed API calls / API calls",                      'lower'),
     'duplicate_rate':   ("1 - unique tracks / generated",                     'lower'),
     'artist_diversity': ("unique primary artists / generated",                'higher'),
-    'seed_overlap':     ("generated tracks that are a seed track",            'lower'),
+    'seed_overlap':     ("generated tracks that are a seed track (by URI, or title and artist)", 'lower'),
     'seed_artist_share':("generated tracks by a seed artist",                 None),
     'mood_fit':         ("1 - mean valence/energy distance to target / sqrt(2)", 'higher'),
     'duration_fit':     ("shorter / longer of playlist and journey length",   'higher'),
@@ -41,6 +42,26 @@ def generated_tracks(case):
             generated.append(track)
 
     return generated
+
+
+# Markers of another release of the same recording, e.g. "Song - 2004 Remaster",
+# "Song (feat. X)". Remixes, live and acoustic versions sound different, so they stay distinct.
+_RELEASE_MARKER = r"remaster|version|edit\b|mono\b|stereo\b|deluxe|single\b|feat\.?|ft\.|with\b"
+_BRACKETED = re.compile(r"\s*[(\[]([^)\]]*)[)\]]")
+_DASH_SUFFIX = re.compile(r"\s+-\s+(.*)$")
+
+
+def track_key(track):
+    """(title, primary artist), normalised so another release of the same
+    recording under a different URI matches."""
+    title = track.get('name') or ''
+    title = _BRACKETED.sub(lambda m: '' if re.search(_RELEASE_MARKER, m.group(1), re.I) else m.group(0), title)
+    title = _DASH_SUFFIX.sub(lambda m: '' if re.search(_RELEASE_MARKER, m.group(1), re.I) else m.group(0), title)
+    return ' '.join(title.lower().split()), (track.get('artist') or '').strip().lower()
+
+
+def is_seed(track, seed_uris, seed_keys):
+    return track['uri'] in seed_uris or (bool(track.get('name')) and track_key(track) in seed_keys)
 
 
 def mood_fit(tracks, features, target):
@@ -76,6 +97,7 @@ def score_case(case, features, target, requested):
     tracks asked for, or None when the playlist is cut to a journey."""
     tracks = generated_tracks(case)
     seed_uris = {seed['uri'] for seed in case['seeds']}
+    seed_keys = {track_key(seed) for seed in case['seeds'] if seed.get('name')}
     seed_artists = {seed['artist'] for seed in case['seeds']}
     calls = case['calls']
 
@@ -86,7 +108,7 @@ def score_case(case, features, target, requested):
         'error_rate': ratio(sum(call['status_code'] != 200 for call in calls), len(calls)),
         'duplicate_rate': 1 - ratio(len({t['uri'] for t in tracks}), len(tracks)) if tracks else None,
         'artist_diversity': ratio(len({t['artist'] for t in tracks}), len(tracks)),
-        'seed_overlap': ratio(sum(t['uri'] in seed_uris for t in tracks), len(tracks)),
+        'seed_overlap': ratio(sum(is_seed(t, seed_uris, seed_keys) for t in tracks), len(tracks)),
         'seed_artist_share': ratio(sum(t['artist'] in seed_artists for t in tracks), len(tracks)),
         'mood_fit': mood_fit(tracks, features, target),
         'duration_fit': duration_fit(case['tracks'], case.get('journey_minutes')),
